@@ -19,7 +19,7 @@ nav{display:flex;justify-content:space-between;align-items:center;background:var
 nav h1{font-size:20px;}
 nav input{padding:6px;font-size:14px;margin:5px;background:var(--input);color:var(--text);border:1px solid #999;}
 #viewer,#notes,#goto,#audio{display:none;padding:10px;height:calc(100vh - 50px);overflow-y:auto;}
-canvas{width:100%;height:auto;border:2px solid #ccc;border-radius:8px;background-color:#fff;}
+canvas{width:100%;height:auto;border:2px solid #ccc;border-radius:8px;background-color:#fff;margin-bottom:10px;}
 body.dark canvas{filter:invert(1) hue-rotate(180deg);}
 textarea{width:100%;height:100%;padding:10px;font-size:16px;background:var(--input);color:var(--text);border:1px solid #aaa;resize:none;font-family:inherit;}
 #goto div{margin-bottom:10px;}
@@ -59,52 +59,50 @@ const lastPageInput=document.getElementById('lastPage'),pageNumInput=document.ge
 let currentPage=1,totalPages=0,isPlaying=false,synth=window.speechSynthesis,utterance=null;
 
 hamburger.addEventListener('click',()=>{sidebar.style.transform=sidebar.style.transform==='translateX(0px)'?'translateX(-200px)':'translateX(0px)';});
-
-function showTab(tab){
-viewer.style.display='none';notes.style.display='none';goto.style.display='none';audioTab.style.display='none';
+function showTab(tab){viewer.style.display='none';notes.style.display='none';goto.style.display='none';audioTab.style.display='none';
 if(tab==='viewer')viewer.style.display='block';
 if(tab==='notes')notes.style.display='block';
 if(tab==='goto')goto.style.display='block';
 if(tab==='audio')audioTab.style.display='block';
-if(window.innerWidth<768)sidebar.style.transform='translateX(-200px)';
-}
-
-function goToPage(){
-const page=parseInt(pageNumInput.value);
-if(page>=1&&page<=totalPages){currentPage=page;renderPage(currentPage);lastPageInput.value=currentPage;pageNumInput.value=currentPage;localStorage.setItem('erv_lastPage',currentPage);}
-}
-
-lastPageInput.addEventListener('change',()=>{const page=parseInt(lastPageInput.value);if(page>=1&&page<=totalPages){currentPage=page;renderPage(currentPage);pageNumInput.value=currentPage;localStorage.setItem('erv_lastPage',currentPage);}});
+if(window.innerWidth<768)sidebar.style.transform='translateX(-200px)';}
 
 savedNotes.addEventListener('input',()=>{localStorage.setItem('savedNotes',savedNotes.value);});
 toggleTheme.addEventListener('click',()=>{document.body.classList.toggle('dark');toggleTheme.textContent=document.body.classList.contains('dark')?"☀️ Light Mode":"🌙 Night Mode";});
-
 audioPlayPause.addEventListener('click',()=>{isPlaying?stopAudio():startAudio();});
 function startAudio(){if(!audioText.value.trim()){alert('Please enter some verses to read.');return;}if(synth.speaking)return;utterance=new SpeechSynthesisUtterance(audioText.value);utterance.lang='en-US';utterance.rate=1;utterance.onend=()=>{if(isPlaying)synth.speak(utterance);};synth.speak(utterance);isPlaying=true;audioPlayPause.textContent='⏸️';}
 function stopAudio(){if(synth.speaking)synth.cancel();isPlaying=false;audioPlayPause.textContent='▶️';}
 audioText.addEventListener('input',()=>{localStorage.setItem('audioText',audioText.value);});
 
-// PDF.js setup
-const url='erv.pdf'; // your ERV PDF
-let pdfDoc=null,scale=1.2;
-pdfjsLib.getDocument(url).promise.then(doc=>{pdfDoc=doc;totalPages=pdfDoc.numPages;const savedPage=parseInt(localStorage.getItem('erv_lastPage'))||1;currentPage=savedPage;renderPage(currentPage);});
+function goToPage(){
+const page=parseInt(pageNumInput.value);
+if(page>=1&&page<=totalPages){currentPage=page;const target=document.querySelector(`canvas[data-page-number='${currentPage}']`);if(target)target.scrollIntoView({behavior:'smooth'});lastPageInput.value=currentPage;pageNumInput.value=currentPage;localStorage.setItem('erv_lastPage',currentPage);}}
 
-function renderPage(num){
-pdfDoc.getPage(num).then(page=>{
+lastPageInput.addEventListener('change',()=>{const page=parseInt(lastPageInput.value);if(page>=1&&page<=totalPages){currentPage=page;const target=document.querySelector(`canvas[data-page-number='${currentPage}']`);if(target)target.scrollIntoView({behavior:'smooth'});pageNumInput.value=currentPage;localStorage.setItem('erv_lastPage',currentPage);}});
+
+// PDF.js setup
+const url='erv.pdf';
+let pdfDoc=null,scale=1.2;
+pdfjsLib.getDocument(url).promise.then(doc=>{
+pdfDoc=doc;totalPages=pdfDoc.numPages;
+const savedPage=parseInt(localStorage.getItem('erv_lastPage'))||1;currentPage=savedPage;
+pdfContainer.innerHTML='';
+for(let i=1;i<=totalPages;i++){
+pdfDoc.getPage(i).then(page=>{
 const viewport=page.getViewport({scale:scale});
-const canvas=document.createElement('canvas');
-const ctx=canvas.getContext('2d');
-canvas.height=viewport.height;
-canvas.width=viewport.width;
-const renderCtx={canvasContext:ctx,viewport:viewport};
-page.render(renderCtx).promise.then(()=>{pdfContainer.innerHTML='';pdfContainer.appendChild(canvas);});
+const canvas=document.createElement('canvas');canvas.dataset.pageNumber=i;
+const ctx=canvas.getContext('2d');canvas.height=viewport.height;canvas.width=viewport.width;
+page.render({canvasContext:ctx,viewport:viewport});
+pdfContainer.appendChild(canvas);
 });
 }
+setTimeout(()=>{const target=document.querySelector(`canvas[data-page-number='${currentPage}']`);if(target)target.scrollIntoView({behavior:'auto'});},500);
+});
 
 window.onload=function(){
 const savedText=localStorage.getItem('savedNotes');if(savedText)savedNotes.value=savedText;
 const savedAudioText=localStorage.getItem('audioText');if(savedAudioText)audioText.value=savedAudioText;
-lastPageInput.value=currentPage;pageNumInput.value=currentPage;showTab('viewer');
+lastPageInput.value=currentPage;pageNumInput.value=currentPage;
+showTab('viewer');
 };
 </script>
 </body>
