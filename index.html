@@ -5,14 +5,11 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>ERV Offline Bible</title>
 <style>
-:root {
-  --bg:#f4f4f4; --text:#000; --nav:#555; --sidebar:#333; --highlight:#444; --input:#fff;
-}
+:root { --bg:#f4f4f4; --text:#000; --nav:#555; --sidebar:#333; --highlight:#444; --input:#fff; }
 body.dark { --bg:#121212; --text:#f4f4f4; --nav:#222; --sidebar:#111; --highlight:#333; --input:#222; }
 *{margin:0;padding:0;box-sizing:border-box;}
 html,body{height:100vh;font-family:Arial,sans-serif;overflow:hidden;background:var(--bg);color:var(--text);}
 body{display:flex;flex-direction:row;}
-/* Sidebar / Hamburger */
 #sidebar{width:200px;background:var(--sidebar);color:white;height:100vh;transition:transform 0.3s ease;position:fixed;z-index:2;transform:translateX(-200px);}
 #sidebar button{background:none;border:none;color:white;padding:15px;width:100%;text-align:left;font-size:16px;cursor:pointer;}
 #sidebar button:hover{background:var(--highlight);}
@@ -22,17 +19,14 @@ nav{display:flex;justify-content:space-between;align-items:center;background:var
 nav h1{font-size:20px;}
 nav input{padding:6px;font-size:14px;margin:5px;background:var(--input);color:var(--text);border:1px solid #999;}
 #viewer,#notes,#goto,#audio{display:none;padding:10px;height:calc(100vh - 50px);overflow-y:auto;}
-iframe{width:100%;height:100%;border:2px solid #ccc;border-radius:8px;background-color:#fff;transition:filter 0.3s ease;}
-body.dark iframe{filter:invert(1) hue-rotate(180deg);}
+canvas{width:100%;height:auto;border:2px solid #ccc;border-radius:8px;background-color:#fff;}
+body.dark canvas{filter:invert(1) hue-rotate(180deg);}
 textarea{width:100%;height:100%;padding:10px;font-size:16px;background:var(--input);color:var(--text);border:1px solid #aaa;resize:none;font-family:inherit;}
 #goto div{margin-bottom:10px;}
 #toggleTheme{padding:6px 12px;font-size:14px;cursor:pointer;background:#222;color:white;border:none;margin-left:10px;}
 #audioControls{margin-top:10px;display:flex;align-items:center;gap:10px;}
 #audioPlayPause{cursor:pointer;font-size:24px;user-select:none;background:var(--highlight);border-radius:50%;width:40px;height:40px;color:white;display:flex;justify-content:center;align-items:center;border:none;}
-@media(max-width:768px){
-  #sidebar{width:180px;}
-  #main{margin-left:0;}
-}
+@media (max-width:768px){#sidebar{width:180px;}#main{margin-left:0;}}
 </style>
 </head>
 <body>
@@ -53,108 +47,64 @@ textarea{width:100%;height:100%;padding:10px;font-size:16px;background:var(--inp
     </div>
   </nav>
 
-  <div id="viewer">
-    <iframe id="pdf-container" src="erv.pdf#page=1" type="application/pdf"></iframe>
-  </div>
-
-  <div id="notes">
-    <h2>Saved Verses</h2>
-    <textarea id="savedNotes" placeholder="Paste your favorite verses here..."></textarea>
-  </div>
-
-  <div id="goto">
-    <div>
-      <label for="pageNum">Go to Page:</label>
-      <input type="number" id="pageNum" min="1" value="1">
-      <button onclick="goToPage()">Go</button>
-    </div>
-  </div>
-
-  <div id="audio">
-    <h2>Verses Audio</h2>
-    <textarea id="audioText" placeholder="Enter verses here..."></textarea>
-    <div id="audioControls">
-      <button id="audioPlayPause">▶️</button>
-    </div>
-  </div>
+  <div id="viewer"><div id="pdf-container"></div></div>
+  <div id="notes"><h2>Saved Verses</h2><textarea id="savedNotes" placeholder="Paste your favorite verses here..."></textarea></div>
+  <div id="goto"><div><label for="pageNum">Go to Page:</label><input type="number" id="pageNum" min="1" value="1"><button onclick="goToPage()">Go</button></div></div>
+  <div id="audio"><h2>Verses Audio</h2><textarea id="audioText" placeholder="Enter verses here..."></textarea><div id="audioControls"><button id="audioPlayPause">▶️</button></div></div>
 </div>
 
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/2.10.377/pdf.min.js"></script>
 <script>
-const lastPageInput=document.getElementById('lastPage');
-const pageNumInput=document.getElementById('pageNum');
-const pdfContainer=document.getElementById('pdf-container');
-const savedNotes=document.getElementById('savedNotes');
-const toggleTheme=document.getElementById('toggleTheme');
-const viewer=document.getElementById('viewer');
-const notes=document.getElementById('notes');
-const goto=document.getElementById('goto');
-const audioTab=document.getElementById('audio');
-const audioText=document.getElementById('audioText');
-const audioPlayPause=document.getElementById('audioPlayPause');
-const sidebar=document.getElementById('sidebar');
-const hamburger=document.getElementById('hamburger');
-let synth=window.speechSynthesis;
-let utterance=null;
-let isPlaying=false;
+const lastPageInput=document.getElementById('lastPage'),pageNumInput=document.getElementById('pageNum'),pdfContainer=document.getElementById('pdf-container'),savedNotes=document.getElementById('savedNotes'),toggleTheme=document.getElementById('toggleTheme'),viewer=document.getElementById('viewer'),notes=document.getElementById('notes'),goto=document.getElementById('goto'),audioTab=document.getElementById('audio'),audioText=document.getElementById('audioText'),audioPlayPause=document.getElementById('audioPlayPause'),sidebar=document.getElementById('sidebar'),hamburger=document.getElementById('hamburger');
+let currentPage=1,totalPages=0,isPlaying=false,synth=window.speechSynthesis,utterance=null;
 
 hamburger.addEventListener('click',()=>{sidebar.style.transform=sidebar.style.transform==='translateX(0px)'?'translateX(-200px)':'translateX(0px)';});
 
 function showTab(tab){
-viewer.style.display='none';
-notes.style.display='none';
-goto.style.display='none';
-audioTab.style.display='none';
-if(tab==='viewer') viewer.style.display='block';
-if(tab==='notes') notes.style.display='block';
-if(tab==='goto') goto.style.display='block';
-if(tab==='audio') audioTab.style.display='block';
-if(window.innerWidth<768){sidebar.style.transform='translateX(-200px)';} // auto-hide on mobile
+viewer.style.display='none';notes.style.display='none';goto.style.display='none';audioTab.style.display='none';
+if(tab==='viewer')viewer.style.display='block';
+if(tab==='notes')notes.style.display='block';
+if(tab==='goto')goto.style.display='block';
+if(tab==='audio')audioTab.style.display='block';
+if(window.innerWidth<768)sidebar.style.transform='translateX(-200px)';
 }
 
 function goToPage(){
-const page=pageNumInput.value;
-pdfContainer.src="erv.pdf#page="+page;
-lastPageInput.value=page;
-localStorage.setItem("erv_lastPage",page);
+const page=parseInt(pageNumInput.value);
+if(page>=1&&page<=totalPages){currentPage=page;renderPage(currentPage);lastPageInput.value=currentPage;pageNumInput.value=currentPage;localStorage.setItem('erv_lastPage',currentPage);}
 }
 
-lastPageInput.addEventListener('change',()=>{
-const page=lastPageInput.value;
-pdfContainer.src="erv.pdf#page="+page;
-pageNumInput.value=page;
-localStorage.setItem("erv_lastPage",page);
-});
+lastPageInput.addEventListener('change',()=>{const page=parseInt(lastPageInput.value);if(page>=1&&page<=totalPages){currentPage=page;renderPage(currentPage);pageNumInput.value=currentPage;localStorage.setItem('erv_lastPage',currentPage);}});
 
 savedNotes.addEventListener('input',()=>{localStorage.setItem('savedNotes',savedNotes.value);});
-toggleTheme.addEventListener('click',()=>{
-document.body.classList.toggle('dark');
-toggleTheme.textContent=document.body.classList.contains('dark')?"☀️ Light Mode":"🌙 Night Mode";
-});
+toggleTheme.addEventListener('click',()=>{document.body.classList.toggle('dark');toggleTheme.textContent=document.body.classList.contains('dark')?"☀️ Light Mode":"🌙 Night Mode";});
 
-// Audio
 audioPlayPause.addEventListener('click',()=>{isPlaying?stopAudio():startAudio();});
-function startAudio(){
-if(!audioText.value.trim()){alert('Please enter some verses to read.');return;}
-if(synth.speaking)return;
-utterance=new SpeechSynthesisUtterance(audioText.value);
-utterance.lang='en-US';
-utterance.rate=1;
-utterance.onend=()=>{if(isPlaying)synth.speak(utterance);};
-synth.speak(utterance);
-isPlaying=true;
-audioPlayPause.textContent='⏸️';
-}
+function startAudio(){if(!audioText.value.trim()){alert('Please enter some verses to read.');return;}if(synth.speaking)return;utterance=new SpeechSynthesisUtterance(audioText.value);utterance.lang='en-US';utterance.rate=1;utterance.onend=()=>{if(isPlaying)synth.speak(utterance);};synth.speak(utterance);isPlaying=true;audioPlayPause.textContent='⏸️';}
 function stopAudio(){if(synth.speaking)synth.cancel();isPlaying=false;audioPlayPause.textContent='▶️';}
 audioText.addEventListener('input',()=>{localStorage.setItem('audioText',audioText.value);});
 
+// PDF.js setup
+const url='erv.pdf'; // your ERV PDF
+let pdfDoc=null,scale=1.2;
+pdfjsLib.getDocument(url).promise.then(doc=>{pdfDoc=doc;totalPages=pdfDoc.numPages;const savedPage=parseInt(localStorage.getItem('erv_lastPage'))||1;currentPage=savedPage;renderPage(currentPage);});
+
+function renderPage(num){
+pdfDoc.getPage(num).then(page=>{
+const viewport=page.getViewport({scale:scale});
+const canvas=document.createElement('canvas');
+const ctx=canvas.getContext('2d');
+canvas.height=viewport.height;
+canvas.width=viewport.width;
+const renderCtx={canvasContext:ctx,viewport:viewport};
+page.render(renderCtx).promise.then(()=>{pdfContainer.innerHTML='';pdfContainer.appendChild(canvas);});
+});
+}
+
 window.onload=function(){
-const savedText=localStorage.getItem('savedNotes'); if(savedText)savedNotes.value=savedText;
-const savedAudioText=localStorage.getItem('audioText'); if(savedAudioText)audioText.value=savedAudioText;
-const savedPage=localStorage.getItem("erv_lastPage")||'1';
-lastPageInput.value=savedPage;
-pageNumInput.value=savedPage;
-pdfContainer.src="erv.pdf#page="+savedPage;
-showTab('viewer');
+const savedText=localStorage.getItem('savedNotes');if(savedText)savedNotes.value=savedText;
+const savedAudioText=localStorage.getItem('audioText');if(savedAudioText)audioText.value=savedAudioText;
+lastPageInput.value=currentPage;pageNumInput.value=currentPage;showTab('viewer');
 };
 </script>
 </body>
